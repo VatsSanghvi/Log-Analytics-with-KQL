@@ -1,0 +1,69 @@
+// ============================================================
+// 05 - Encryption Risk Analysis
+// Purpose: DES (Data Encryption Standard) is considered
+//          cryptographically weak and deprecated. Sessions
+//          using DES represent a higher risk surface.
+//          This query set flags and quantifies that risk.
+// ============================================================
+
+
+// --- 5.1 Attack rate by encryption type ---
+NetworkSessions
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by encryption_used
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by AttackRate desc
+
+
+// --- 5.2 DES sessions that are confirmed attacks ---
+NetworkSessions
+| where encryption_used == "DES"
+| where attack_detected == 1
+| project session_id, protocol_type, login_attempts, failed_logins,
+          ip_reputation_score, unusual_time_access, session_duration
+| order by ip_reputation_score asc
+
+
+// --- 5.3 High-risk DES sessions (attack + bad IP reputation) ---
+NetworkSessions
+| where encryption_used == "DES"
+| where attack_detected == 1
+| where ip_reputation_score < 0.3
+| extend RiskLevel = "Critical — Weak Encryption + Bad IP + Attack Detected"
+| project session_id, RiskLevel, protocol_type, login_attempts,
+          failed_logins, ip_reputation_score
+
+
+// --- 5.4 Encryption risk matrix: type x protocol ---
+NetworkSessions
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by encryption_used, protocol_type
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by AttackRate desc
+
+
+// --- 5.5 Assign a risk label based on encryption ---
+// Useful pattern for building risk scoring pipelines in Sentinel
+NetworkSessions
+| extend EncryptionRisk = case(
+    encryption_used == "DES", "High — Deprecated Cipher",
+    encryption_used == "AES", "Low — Strong Cipher",
+    "Unknown — Unrecognized Cipher"
+  )
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by EncryptionRisk
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by AttackRate desc
+
+
+// --- 5.6 Render: attack count by encryption type (bar chart) ---
+NetworkSessions
+| summarize AttackCount = countif(attack_detected == 1) by encryption_used
+| render barchart
+    with (title = "Attack Count by Encryption Type")

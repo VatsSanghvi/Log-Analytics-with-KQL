@@ -1,0 +1,55 @@
+// ============================================================
+// 01 - Basic Dataset Exploration
+// Purpose: Profile the dataset before doing deeper analysis.
+//          Always start here to understand what you're working with.
+// ============================================================
+
+
+// --- 1.1 Total row count ---
+NetworkSessions
+| count
+
+
+// --- 1.2 Overall attack vs. clean split ---
+NetworkSessions
+| summarize TotalSessions = count() by attack_detected
+| extend Label = iff(attack_detected == 1, "Attack", "Clean")
+| extend AttackPct = round(100.0 * TotalSessions / toscalar(NetworkSessions | count), 1)
+| project Label, TotalSessions, AttackPct
+
+
+// --- 1.3 Session count by protocol type ---
+NetworkSessions
+| summarize SessionCount = count() by protocol_type
+| order by SessionCount desc
+
+
+// --- 1.4 Session count by browser type ---
+NetworkSessions
+| summarize SessionCount = count() by browser_type
+| order by SessionCount desc
+
+
+// --- 1.5 Session count by encryption method ---
+NetworkSessions
+| summarize SessionCount = count() by encryption_used
+| order by SessionCount desc
+
+
+// --- 1.6 Numeric column summary (min, avg, max) ---
+NetworkSessions
+| summarize
+    AvgPacketSize     = round(avg(network_packet_size), 0),
+    MinPacketSize     = min(network_packet_size),
+    MaxPacketSize     = max(network_packet_size),
+    AvgLoginAttempts  = round(avg(login_attempts), 2),
+    AvgFailedLogins   = round(avg(failed_logins), 2),
+    AvgSessionDur     = round(avg(session_duration), 2),
+    AvgIPReputation   = round(avg(ip_reputation_score), 3)
+
+
+// --- 1.7 Unusual time access breakdown ---
+NetworkSessions
+| summarize Count = count() by unusual_time_access
+| extend Label = iff(unusual_time_access == 1, "Unusual Hours", "Normal Hours")
+| project Label, Count

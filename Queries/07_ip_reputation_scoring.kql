@@ -1,0 +1,96 @@
+// ============================================================
+// 07 - IP Reputation Scoring & Alerting
+// Purpose: IP reputation scores are a critical threat intel
+//          signal in real SIEM environments. This query set
+//          demonstrates bucketing, scoring, and alerting
+//          patterns that mirror what you'd build in Sentinel.
+// ============================================================
+
+
+// --- 7.1 Attack rate by IP reputation bucket ---
+// Lower score = worse reputation
+NetworkSessions
+| extend ReputationBucket = case(
+    ip_reputation_score < 0.2, "0.0–0.2 (Critical)",
+    ip_reputation_score < 0.4, "0.2–0.4 (High Risk)",
+    ip_reputation_score < 0.6, "0.4–0.6 (Medium Risk)",
+    ip_reputation_score < 0.8, "0.6–0.8 (Low Risk)",
+    "0.8–1.0 (Clean)"
+  )
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by ReputationBucket
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by AttackRate desc
+
+
+// --- 7.2 Sessions from critically low reputation IPs ---
+// These would trigger immediate analyst review in a SOC
+NetworkSessions
+| where ip_reputation_score < 0.2
+| project session_id, protocol_type, login_attempts, failed_logins,
+          ip_reputation_score, encryption_used, unusual_time_access, attack_detected
+| order by ip_reputation_score asc
+
+
+// --- 7.3 Composite risk score ---
+// Combine multiple signals into a single 0–100 score per session
+// Each signal contributes points; higher score = higher risk
+NetworkSessions
+| extend Score_IPRep       = iff(ip_reputation_score < 0.3, 40, iff(ip_reputation_score < 0.6, 20, 0))
+| extend Score_FailedLogin = iff(failed_logins >= 3, 25, iff(failed_logins >= 1, 10, 0))
+| extend Score_LoginAttempt= iff(login_attempts >= 5, 20, iff(login_attempts >= 3, 10, 0))
+| extend Score_TimeAccess  = iff(unusual_time_access == 1, 10, 0)
+| extend Score_Encryption  = iff(encryption_used == "DES", 5, 0)
+| extend CompositeRiskScore = Score_IPRep + Score_FailedLogin + Score_LoginAttempt + Score_TimeAccess + Score_Encryption
+| extend RiskTier = case(
+    CompositeRiskScore >= 70, "Critical",
+    CompositeRiskScore >= 50, "High",
+    CompositeRiskScore >= 30, "Medium",
+    "Low"
+  )
+| project session_id, CompositeRiskScore, RiskTier, ip_reputation_score,
+          failed_logins, login_attempts, unusual_time_access, encryption_used, attack_detected
+| order by CompositeRiskScore desc
+
+
+// --- 7.4 Validate the composite risk score as an alert rule ---
+// What % of "Critical" scored sessions are actual attacks?
+NetworkSessions
+| extend Score_IPRep       = iff(ip_reputation_score < 0.3, 40, iff(ip_reputation_score < 0.6, 20, 0))
+| extend Score_FailedLogin = iff(failed_logins >= 3, 25, iff(failed_logins >= 1, 10, 0))
+| extend Score_LoginAttempt= iff(login_attempts >= 5, 20, iff(login_attempts >= 3, 10, 0))
+| extend Score_TimeAccess  = iff(unusual_time_access == 1, 10, 0)
+| extend Score_Encryption  = iff(encryption_used == "DES", 5, 0)
+| extend CompositeRiskScore = Score_IPRep + Score_FailedLogin + Score_LoginAttempt + Score_TimeAccess + Score_Encryption
+| extend RiskTier = case(
+    CompositeRiskScore >= 70, "Critical",
+    CompositeRiskScore >= 50, "High",
+    CompositeRiskScore >= 30, "Medium",
+    "Low"
+  )
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by RiskTier
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by AttackRate desc
+
+
+// --- 7.5 Render: attack rate by IP reputation bucket (bar chart) ---
+NetworkSessions
+| extend ReputationBucket = case(
+    ip_reputation_score < 0.2, "0.0–0.2",
+    ip_reputation_score < 0.4, "0.2–0.4",
+    ip_reputation_score < 0.6, "0.4–0.6",
+    ip_reputation_score < 0.8, "0.6–0.8",
+    "0.8–1.0"
+  )
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by ReputationBucket
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| render barchart
+    with (title = "Attack Rate by IP Reputation Score Bucket", xcolumn = ReputationBucket, ycolumns = AttackRate)

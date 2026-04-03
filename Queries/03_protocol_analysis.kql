@@ -1,0 +1,68 @@
+// ============================================================
+// 03 - Protocol-Based Risk Analysis
+// Purpose: Understand how attack patterns differ across
+//          TCP, UDP, and ICMP traffic. ICMP is commonly
+//          used in reconnaissance and DDoS attacks.
+// ============================================================
+
+
+// --- 3.1 Full attack profile by protocol ---
+NetworkSessions
+| summarize
+    Total            = count(),
+    Attacks          = countif(attack_detected == 1),
+    AvgPacketSize    = round(avg(network_packet_size), 0),
+    AvgFailedLogins  = round(avg(failed_logins), 2),
+    AvgIPReputation  = round(avg(ip_reputation_score), 3),
+    AvgDuration      = round(avg(session_duration), 2)
+    by protocol_type
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by AttackRate desc
+
+
+// --- 3.2 Packet size distribution by protocol (for attack sessions only) ---
+NetworkSessions
+| where attack_detected == 1
+| summarize
+    MinSize = min(network_packet_size),
+    AvgSize = round(avg(network_packet_size), 0),
+    MaxSize = max(network_packet_size)
+    by protocol_type
+| order by AvgSize desc
+
+
+// --- 3.3 ICMP deep dive — ICMP is often used for network scanning ---
+NetworkSessions
+| where protocol_type == "ICMP"
+| summarize
+    Total            = count(),
+    Attacks          = countif(attack_detected == 1),
+    UnusualTime      = countif(unusual_time_access == 1),
+    AvgIPReputation  = round(avg(ip_reputation_score), 3)
+| extend AttackRate     = round(100.0 * Attacks / Total, 1)
+| extend UnusualTimePct = round(100.0 * UnusualTime / Total, 1)
+
+
+// --- 3.4 Protocol + encryption combined risk matrix ---
+NetworkSessions
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by protocol_type, encryption_used
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by AttackRate desc
+
+
+// --- 3.5 Render: protocol session share (pie chart) ---
+NetworkSessions
+| summarize SessionCount = count() by protocol_type
+| render piechart
+    with (title = "Session Distribution by Protocol")
+
+
+// --- 3.6 Render: attack count by protocol (bar chart) ---
+NetworkSessions
+| where attack_detected == 1
+| summarize AttackCount = count() by protocol_type
+| render barchart
+    with (title = "Attack Count by Protocol Type")

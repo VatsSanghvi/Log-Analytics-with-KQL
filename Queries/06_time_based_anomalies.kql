@@ -1,0 +1,85 @@
+// ============================================================
+// 06 - Time-Based Anomaly Detection
+// Purpose: Sessions flagged as occurring at unusual hours
+//          are a key indicator of insider threats, automated
+//          attacks, and adversaries operating across time zones.
+// ============================================================
+
+
+// --- 6.1 Attack rate during normal vs. unusual hours ---
+NetworkSessions
+| extend TimeLabel = iff(unusual_time_access == 1, "Unusual Hours", "Normal Hours")
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by TimeLabel
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by AttackRate desc
+
+
+// --- 6.2 Unusual-hour sessions with full signal profile ---
+NetworkSessions
+| where unusual_time_access == 1
+| summarize
+    Total            = count(),
+    Attacks          = countif(attack_detected == 1),
+    AvgLoginAttempts = round(avg(login_attempts), 2),
+    AvgFailedLogins  = round(avg(failed_logins), 2),
+    AvgIPReputation  = round(avg(ip_reputation_score), 3),
+    AvgSessionDur    = round(avg(session_duration), 2)
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+
+
+// --- 6.3 Multi-signal unusual-hour alerts ---
+// Unusual time + bad IP reputation = high-priority alert
+NetworkSessions
+| where unusual_time_access == 1
+| where ip_reputation_score < 0.3
+| project session_id, protocol_type, login_attempts, failed_logins,
+          ip_reputation_score, encryption_used, attack_detected
+| order by ip_reputation_score asc
+
+
+// --- 6.4 Unusual-hour attack breakdown by protocol ---
+NetworkSessions
+| where unusual_time_access == 1
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by protocol_type
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by AttackRate desc
+
+
+// --- 6.5 Unusual time + DES encryption (double risk flag) ---
+NetworkSessions
+| where unusual_time_access == 1
+| where encryption_used == "DES"
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+
+
+// --- 6.6 Session duration comparison: normal vs. unusual hours ---
+// Unusually long or short sessions outside business hours can indicate automation
+NetworkSessions
+| summarize
+    AvgDuration = round(avg(session_duration), 2),
+    MinDuration = min(session_duration),
+    MaxDuration = max(session_duration)
+    by unusual_time_access
+| extend TimeLabel = iff(unusual_time_access == 1, "Unusual Hours", "Normal Hours")
+| project TimeLabel, AvgDuration, MinDuration, MaxDuration
+
+
+// --- 6.7 Render: attack rate normal vs unusual hours (bar chart) ---
+NetworkSessions
+| extend TimeLabel = iff(unusual_time_access == 1, "Unusual Hours", "Normal Hours")
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by TimeLabel
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| render barchart
+    with (title = "Attack Rate: Normal vs Unusual Access Hours", xcolumn = TimeLabel, ycolumns = AttackRate)

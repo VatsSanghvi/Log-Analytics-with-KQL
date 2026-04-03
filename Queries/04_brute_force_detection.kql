@@ -1,0 +1,72 @@
+// ============================================================
+// 04 - Brute Force & Credential Stuffing Detection
+// Purpose: Identify sessions that look like brute-force
+//          or credential stuffing attacks based on login
+//          attempt patterns and IP reputation signals.
+// ============================================================
+
+
+// --- 4.1 Sessions with high login attempts (threshold: 4+) ---
+NetworkSessions
+| where login_attempts >= 4
+| summarize
+    Total            = count(),
+    Attacks          = countif(attack_detected == 1),
+    AvgFailedLogins  = round(avg(failed_logins), 2),
+    AvgIPReputation  = round(avg(ip_reputation_score), 3)
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+
+
+// --- 4.2 Classic brute-force pattern: high attempts + high failures ---
+NetworkSessions
+| where login_attempts >= 4
+| where failed_logins >= 2
+| project session_id, protocol_type, login_attempts, failed_logins,
+          ip_reputation_score, encryption_used, attack_detected
+| order by failed_logins desc, ip_reputation_score asc
+
+
+// --- 4.3 High-confidence brute-force: attempts + failures + bad IP reputation ---
+// These sessions match ALL three brute-force signals simultaneously
+NetworkSessions
+| where login_attempts >= 4
+| where failed_logins >= 2
+| where ip_reputation_score < 0.3
+| extend RiskLabel = "High Confidence Brute Force"
+| project session_id, RiskLabel, protocol_type, login_attempts,
+          failed_logins, ip_reputation_score, attack_detected
+| order by ip_reputation_score asc
+
+
+// --- 4.4 Precision and recall of the brute-force rule ---
+// How accurate is "login_attempts >= 4 AND failed_logins >= 2" as a detection rule?
+let BruteForceRule =
+    NetworkSessions
+    | where login_attempts >= 4 and failed_logins >= 2;
+let TruePositives  = toscalar(BruteForceRule | where attack_detected == 1 | count);
+let FalsePositives = toscalar(BruteForceRule | where attack_detected == 0 | count);
+let TotalAttacks   = toscalar(NetworkSessions | where attack_detected == 1 | count);
+print
+    TruePositives  = TruePositives,
+    FalsePositives = FalsePositives,
+    Precision      = round(100.0 * TruePositives / (TruePositives + FalsePositives), 1),
+    Recall         = round(100.0 * TruePositives / TotalAttacks, 1)
+
+
+// --- 4.5 Failed login distribution across all sessions ---
+// Helps set the right threshold for alerting
+NetworkSessions
+| summarize SessionCount = count() by failed_logins
+| order by failed_logins asc
+
+
+// --- 4.6 Render: attack rate by login attempt count (bar chart) ---
+NetworkSessions
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by login_attempts
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by login_attempts asc
+| render barchart
+    with (title = "Attack Rate by Login Attempt Count", xcolumn = login_attempts, ycolumns = AttackRate)

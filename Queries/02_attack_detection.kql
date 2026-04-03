@@ -1,0 +1,67 @@
+// ============================================================
+// 02 - Core Attack Detection
+// Purpose: Identify and break down sessions where an attack
+//          was detected. Core filtering every SOC analyst needs.
+// ============================================================
+
+
+// --- 2.1 All confirmed attack sessions ---
+NetworkSessions
+| where attack_detected == 1
+| project session_id, protocol_type, browser_type, encryption_used,
+          login_attempts, failed_logins, ip_reputation_score,
+          unusual_time_access, session_duration
+| order by ip_reputation_score asc  // lowest reputation = most suspicious at top
+
+
+// --- 2.2 Attack rate by protocol type ---
+NetworkSessions
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by protocol_type
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by AttackRate desc
+
+
+// --- 2.3 Attack rate by browser type ---
+NetworkSessions
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by browser_type
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by AttackRate desc
+
+
+// --- 2.4 Attack rate by encryption method ---
+NetworkSessions
+| summarize
+    Total   = count(),
+    Attacks = countif(attack_detected == 1)
+    by encryption_used
+| extend AttackRate = round(100.0 * Attacks / Total, 1)
+| order by AttackRate desc
+
+
+// --- 2.5 High-risk attack sessions ---
+// Sessions that are attacks AND have multiple suspicious signals
+NetworkSessions
+| where attack_detected == 1
+| where failed_logins >= 2
+| where ip_reputation_score < 0.3
+| project session_id, protocol_type, login_attempts, failed_logins,
+          ip_reputation_score, encryption_used, unusual_time_access
+| order by ip_reputation_score asc
+
+
+// --- 2.6 Attack session count summary ---
+NetworkSessions
+| where attack_detected == 1
+| summarize
+    TotalAttacks        = count(),
+    AvgFailedLogins     = round(avg(failed_logins), 2),
+    AvgLoginAttempts    = round(avg(login_attempts), 2),
+    AvgIPRepScore       = round(avg(ip_reputation_score), 3),
+    AvgPacketSize       = round(avg(network_packet_size), 0),
+    UnusualTimeCount    = countif(unusual_time_access == 1)

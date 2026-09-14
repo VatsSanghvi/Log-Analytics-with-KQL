@@ -1,4 +1,4 @@
-# 🛡️ Kusto Threat Hunting Lab
+# 🛡️ Log Analytics with KQL
 
 A collection of **KQL (Kusto Query Language)** queries for cybersecurity threat detection and analysis, built on a real-world-style network intrusion dataset. This project demonstrates practical SOC (Security Operations Center) skills using Azure Data Explorer.
 

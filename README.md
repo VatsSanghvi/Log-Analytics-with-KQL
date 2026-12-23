@@ -17,7 +17,7 @@ A collection of **KQL (Kusto Query Language)** queries for cybersecurity threat 
 
 ## 📊 About the Dataset
 
-The dataset (`data/cybersecurity_intrusion_data.csv`) contains **9,537 simulated network sessions** with the following fields:
+The dataset (`Data/cybersecurity_intrusion_data.csv`) contains **9,537 simulated network sessions** with the following fields:
 
 | Column | Type | Description |
 |---|---|---|
@@ -26,8 +26,8 @@ The dataset (`data/cybersecurity_intrusion_data.csv`) contains **9,537 simulated
 | `protocol_type` | string | Network protocol — TCP, UDP, ICMP |
 | `login_attempts` | int | Total login attempts in the session |
 | `session_duration` | float | Session duration in seconds |
-| `encryption_used` | string | Encryption method — AES or DES |
-| `ip_reputation_score` | float | IP reputation score (0 = malicious, 1 = clean) |
+| `encryption_used` | string | Encryption method — AES, DES or None |
+| `ip_reputation_score` | float | IP reputation score, 0 to 1 (higher = more suspicious) |
 | `failed_logins` | int | Count of failed login attempts |
 | `browser_type` | string | Browser used — Chrome, Firefox, Edge, Safari, Unknown |
 | `unusual_time_access` | int | Flag: 1 = accessed at unusual hours |
@@ -56,7 +56,7 @@ The dataset (`data/cybersecurity_intrusion_data.csv`) contains **9,537 simulated
 
 1. Go to [dataexplorer.azure.com](https://dataexplorer.azure.com)
 2. Sign in with a free Microsoft account
-3. Click **"+ Add cluster"** → select the free tier
+3. Open **My Cluster** and click **Create cluster** (free, no credit card needed)
 
 ### Step 2 — Create a Database and Ingest the Data
 
@@ -82,13 +82,13 @@ Then ingest the CSV:
 
 ```kusto
 .ingest into table NetworkSessions
-  'https://raw.githubusercontent.com/YOUR_USERNAME/kusto-threat-hunting-lab/main/data/cybersecurity_intrusion_data.csv'
+  'https://raw.githubusercontent.com/VatsSanghvi/Log-Analytics-with-KQL/main/Data/cybersecurity_intrusion_data.csv'
   with (format='csv', ignoreFirstRecord=true)
 ```
 
 ### Step 3 — Run the Queries
 
-Copy any `.kql` file from the `queries/` folder into your query window and run it.
+Copy any `.kql` file from the `Queries/` folder into your query window and run it.
 
 ---
 
@@ -99,20 +99,33 @@ Copy any `.kql` file from the `queries/` folder into your query window and run i
 | `01_basic_exploration.kql` | Dataset overview and profiling | `count`, `summarize`, `extend` |
 | `02_attack_detection.kql` | Core attack filtering and breakdown | `where`, `project`, `order by` |
 | `03_protocol_analysis.kql` | Risk analysis by protocol type | `summarize`, `render piechart` |
-| `04_brute_force_detection.kql` | Brute-force and credential stuffing | `where`, `bin`, `make_series` |
+| `04_brute_force_detection.kql` | Brute-force and credential stuffing | `where`, `let`, `toscalar()` |
 | `05_encryption_risk.kql` | Weak encryption (DES) risk flagging | `case()`, `summarize`, `extend` |
-| `06_time_based_anomalies.kql` | Off-hours access anomalies | `iff()`, `summarize`, `render timechart` |
-| `07_ip_reputation_scoring.kql` | IP reputation bucketing and alerting | `case()`, `bin()`, `summarize` |
+| `06_time_based_anomalies.kql` | Off-hours access anomalies | `iff()`, `summarize`, `render barchart` |
+| `07_ip_reputation_scoring.kql` | IP reputation bucketing and alerting | `case()`, `iff()`, `summarize` |
 
 ---
 
 ## 🔍 Key Findings
 
-- **DES-encrypted sessions** had a **53% attack rate** vs 40% for AES — weak encryption correlates with attacks
-- **ICMP sessions** had the highest attack rate at **52%**, compared to 44% for TCP and 43% for UDP
-- Sessions with **3+ failed logins AND low IP reputation** (< 0.3) were attacks **81% of the time**
-- **Off-hours access** (`unusual_time_access = 1`) sessions had a **47% attack rate** vs 44% during normal hours
-- The **"Unknown" browser** had the highest attack rate at **49%**, likely representing automated tools
+| Signal | Attack rate | Without the signal |
+|---|---|---|
+| 3 or more failed logins | **100%** (1,584 of 1,584) | 34% |
+| 7 or more login attempts | **100%** (1,041 of 1,041) | 38% |
+| IP reputation score of 0.6 or higher | **100%** (793 of 793) | 40% |
+| "Unknown" browser | **73%** (367 of 502) | 43% |
+
+- The first three signals together catch **71% of all attacks** (3,042 of 4,264) with no false alarms
+- **Encryption, protocol and time of day** barely matter: every group has an attack rate between 41% and 46%
+- The data is simulated, so real traffic will not split this cleanly
+
+Check the 71% yourself:
+
+```kusto
+NetworkSessions
+| where failed_logins >= 3 or login_attempts >= 7 or ip_reputation_score >= 0.6
+| summarize Flagged = count(), Attacks = countif(attack_detected == 1)
+```
 
 ---
 
@@ -126,4 +139,4 @@ Copy any `.kql` file from the `queries/` folder into your query window and run i
 
 ## 📬 Connect
 
-If you found this helpful or have suggestions, feel free to open an issue or connect on [LinkedIn](https://linkedin.com/in/YOUR_PROFILE).
+If you found this helpful or have suggestions, feel free to open an issue or connect on [LinkedIn](https://www.linkedin.com/in/vats-sanghvi).

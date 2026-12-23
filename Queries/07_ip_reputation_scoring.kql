@@ -8,14 +8,14 @@
 
 
 // --- 7.1 Attack rate by IP reputation bucket ---
-// Lower score = worse reputation
+// Higher score = more suspicious
 NetworkSessions
 | extend ReputationBucket = case(
-    ip_reputation_score < 0.2, "0.0–0.2 (Critical)",
-    ip_reputation_score < 0.4, "0.2–0.4 (High Risk)",
+    ip_reputation_score < 0.2, "0.0–0.2 (Very Low Risk)",
+    ip_reputation_score < 0.4, "0.2–0.4 (Low Risk)",
     ip_reputation_score < 0.6, "0.4–0.6 (Medium Risk)",
-    ip_reputation_score < 0.8, "0.6–0.8 (Low Risk)",
-    "0.8–1.0 (Clean)"
+    ip_reputation_score < 0.8, "0.6–0.8 (High Risk)",
+    "0.8–1.0 (Critical)"
   )
 | summarize
     Total   = count(),
@@ -25,20 +25,20 @@ NetworkSessions
 | order by AttackRate desc
 
 
-// --- 7.2 Sessions from critically low reputation IPs ---
+// --- 7.2 Sessions from the most suspicious IPs ---
 // These would trigger immediate analyst review in a SOC
 NetworkSessions
-| where ip_reputation_score < 0.2
+| where ip_reputation_score >= 0.8
 | project session_id, protocol_type, login_attempts, failed_logins,
           ip_reputation_score, encryption_used, unusual_time_access, attack_detected
-| order by ip_reputation_score asc
+| order by ip_reputation_score desc
 
 
 // --- 7.3 Composite risk score ---
 // Combine multiple signals into a single 0–100 score per session
 // Each signal contributes points; higher score = higher risk
 NetworkSessions
-| extend Score_IPRep       = iff(ip_reputation_score < 0.3, 40, iff(ip_reputation_score < 0.6, 20, 0))
+| extend Score_IPRep       = iff(ip_reputation_score >= 0.6, 40, iff(ip_reputation_score >= 0.3, 20, 0))
 | extend Score_FailedLogin = iff(failed_logins >= 3, 25, iff(failed_logins >= 1, 10, 0))
 | extend Score_LoginAttempt= iff(login_attempts >= 5, 20, iff(login_attempts >= 3, 10, 0))
 | extend Score_TimeAccess  = iff(unusual_time_access == 1, 10, 0)
@@ -58,7 +58,7 @@ NetworkSessions
 // --- 7.4 Validate the composite risk score as an alert rule ---
 // What % of "Critical" scored sessions are actual attacks?
 NetworkSessions
-| extend Score_IPRep       = iff(ip_reputation_score < 0.3, 40, iff(ip_reputation_score < 0.6, 20, 0))
+| extend Score_IPRep       = iff(ip_reputation_score >= 0.6, 40, iff(ip_reputation_score >= 0.3, 20, 0))
 | extend Score_FailedLogin = iff(failed_logins >= 3, 25, iff(failed_logins >= 1, 10, 0))
 | extend Score_LoginAttempt= iff(login_attempts >= 5, 20, iff(login_attempts >= 3, 10, 0))
 | extend Score_TimeAccess  = iff(unusual_time_access == 1, 10, 0)

@@ -96,9 +96,9 @@ TableName
 
 // Multi-branch conditional with case()
 | extend RiskLevel = case(
-    ip_reputation_score < 0.2, "Critical",
-    ip_reputation_score < 0.5, "High",
-    ip_reputation_score < 0.8, "Medium",
+    ip_reputation_score >= 0.8, "Critical",
+    ip_reputation_score >= 0.6, "High",
+    ip_reputation_score >= 0.4, "Medium",
     "Low"
   )
 ```
@@ -138,7 +138,7 @@ NetworkSessions
 // Define a reusable subquery or value
 let HighRiskSessions =
     NetworkSessions
-    | where ip_reputation_score < 0.3
+    | where ip_reputation_score >= 0.6
     | where failed_logins >= 2;
 
 HighRiskSessions

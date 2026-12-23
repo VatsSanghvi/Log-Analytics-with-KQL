@@ -23,14 +23,14 @@ NetworkSessions
 | where attack_detected == 1
 | project session_id, protocol_type, login_attempts, failed_logins,
           ip_reputation_score, unusual_time_access, session_duration
-| order by ip_reputation_score asc
+| order by ip_reputation_score desc
 
 
 // --- 5.3 High-risk DES sessions (attack + bad IP reputation) ---
 NetworkSessions
 | where encryption_used == "DES"
 | where attack_detected == 1
-| where ip_reputation_score < 0.3
+| where ip_reputation_score >= 0.6
 | extend RiskLevel = "Critical — Weak Encryption + Bad IP + Attack Detected"
 | project session_id, RiskLevel, protocol_type, login_attempts,
           failed_logins, ip_reputation_score

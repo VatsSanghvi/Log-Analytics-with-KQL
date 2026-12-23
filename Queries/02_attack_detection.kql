@@ -11,7 +11,7 @@ NetworkSessions
 | project session_id, protocol_type, browser_type, encryption_used,
           login_attempts, failed_logins, ip_reputation_score,
           unusual_time_access, session_duration
-| order by ip_reputation_score asc  // lowest reputation = most suspicious at top
+| order by ip_reputation_score desc  // highest score = most suspicious at top
 
 
 // --- 2.2 Attack rate by protocol type ---
@@ -49,10 +49,10 @@ NetworkSessions
 NetworkSessions
 | where attack_detected == 1
 | where failed_logins >= 2
-| where ip_reputation_score < 0.3
+| where ip_reputation_score >= 0.6
 | project session_id, protocol_type, login_attempts, failed_logins,
           ip_reputation_score, encryption_used, unusual_time_access
-| order by ip_reputation_score asc
+| order by ip_reputation_score desc
 
 
 // --- 2.6 Attack session count summary ---

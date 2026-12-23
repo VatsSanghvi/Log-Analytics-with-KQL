@@ -23,7 +23,7 @@ NetworkSessions
 | where failed_logins >= 2
 | project session_id, protocol_type, login_attempts, failed_logins,
           ip_reputation_score, encryption_used, attack_detected
-| order by failed_logins desc, ip_reputation_score asc
+| order by failed_logins desc, ip_reputation_score desc
 
 
 // --- 4.3 High-confidence brute-force: attempts + failures + bad IP reputation ---
@@ -31,11 +31,11 @@ NetworkSessions
 NetworkSessions
 | where login_attempts >= 4
 | where failed_logins >= 2
-| where ip_reputation_score < 0.3
+| where ip_reputation_score >= 0.6
 | extend RiskLabel = "High Confidence Brute Force"
 | project session_id, RiskLabel, protocol_type, login_attempts,
           failed_logins, ip_reputation_score, attack_detected
-| order by ip_reputation_score asc
+| order by ip_reputation_score desc
 
 
 // --- 4.4 Precision and recall of the brute-force rule ---

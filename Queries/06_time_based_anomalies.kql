@@ -34,10 +34,10 @@ NetworkSessions
 // Unusual time + bad IP reputation = high-priority alert
 NetworkSessions
 | where unusual_time_access == 1
-| where ip_reputation_score < 0.3
+| where ip_reputation_score >= 0.6
 | project session_id, protocol_type, login_attempts, failed_logins,
           ip_reputation_score, encryption_used, attack_detected
-| order by ip_reputation_score asc
+| order by ip_reputation_score desc
 
 
 // --- 6.4 Unusual-hour attack breakdown by protocol ---
